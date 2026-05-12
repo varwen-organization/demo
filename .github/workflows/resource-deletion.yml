@@ -1,0 +1,59 @@
+name: "Terraform-Deletion"
+
+on:
+  workflow_dispatch:
+
+jobs:
+  define_environment:
+    name: "Define Environment"
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check Branch
+        id: branch_check
+        run: |
+          echo "Running on branch ${{ github.ref }}"
+          if [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            echo "env_name=production" >> $GITHUB_OUTPUT
+            echo "tf_path=prod" >> $GITHUB_OUTPUT
+          elif [ "${{ github.ref }}" = "refs/heads/dev" ]; then
+            echo "env_name=development" >> $GITHUB_OUTPUT
+            echo "tf_path=dev" >> $GITHUB_OUTPUT
+          fi
+    outputs:
+      env_name: ${{ steps.branch_check.outputs.env_name }}
+      tf_path: ${{ steps.branch_check.outputs.tf_path }}
+  
+  terraform_destroy:
+    needs: [define_environment]
+    name: "Terraform Destroy"
+    if: contains('["varw3n"]', github.actor)
+    runs-on: ubuntu-latest
+    environment: ${{ needs.define_environment.outputs.env_name }}
+
+    permissions:
+      contents: read       # Required to checkout repository.
+      id-token: write      # Required to authenticate via OIDC.
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Authenticate AWS
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-region: eu-central-1
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+
+      - name: Setup TF
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+      
+      - name: Terraform Init
+        run: terraform init
+        working-directory: terraform/${{ needs.define_environment.outputs.tf_path }}
+
+      - name: Terraform Destroy
+        working-directory: terraform/${{ needs.define_environment.outputs.tf_path }}
+        run: terraform destroy -auto-approve -var region=${{ vars.AWS_REGION }} -var environment=${{ vars.ENVIRONMENT }}

@@ -1,0 +1,42 @@
+name: "Terraform-Check"
+
+on:
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  terraform_check:
+    name: "Terraform Check"
+    runs-on: ubuntu-latest
+    environment: production
+
+    permissions:
+      actions: read        # Required to identify workflow run.
+      checks: write        # Required to add status summary.
+      contents: read       # Required to checkout repository.
+      id-token: write      # Required to authenticate via OIDC.
+      pull-requests: write # Required to add comment and label.
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Authenticate AWS
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-region: eu-central-1
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+
+      - name: Setup TF
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+
+      - name: Provision TF - Plan
+        uses: op5dev/tf-via-pr@v13
+        with:
+          working-directory: terraform/prod
+          command: plan
+          validate: true
+          arg-var: region=${{ vars.AWS_REGION }},environment=${{ vars.ENVIRONMENT }}
